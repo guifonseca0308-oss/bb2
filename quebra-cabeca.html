@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quebra-Cabeça ❤️</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #1a0010;
+    font-family: 'Georgia', serif;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  h1 {
+    color: #ff6b9d;
+    font-size: 22px;
+    margin-bottom: 10px;
+    letter-spacing: 2px;
+    text-shadow: 0 0 20px rgba(255,100,150,.6);
+  }
+
+  .info {
+    color: rgba(255,150,180,.6);
+    font-size: 13px;
+    margin-bottom: 18px;
+    letter-spacing: 1px;
+  }
+
+  /* DIFFICULTY SELECTOR */
+  .diff-wrap {
+    display: flex; gap: 10px; margin-bottom: 20px;
+  }
+  .diff-btn {
+    padding: 8px 20px; border-radius: 20px; border: 1.5px solid rgba(255,100,150,.4);
+    background: transparent; color: rgba(255,150,180,.7);
+    font-size: 13px; cursor: pointer; font-family: Georgia, serif;
+    transition: all .2s;
+  }
+  .diff-btn:hover, .diff-btn.active {
+    background: rgba(255,80,120,.2); border-color: #ff6b9d; color: #ff9dbb;
+  }
+
+  /* PUZZLE BOARD */
+  #puzzleBoard {
+    position: relative;
+    border: 2px solid rgba(255,100,150,.3);
+    border-radius: 8px;
+    overflow: hidden;
+    box-shadow: 0 0 40px rgba(255,50,100,.2);
+    background: #111;
+    cursor: grab;
+    touch-action: none;
+  }
+  #puzzleBoard:active { cursor: grabbing; }
+
+  .piece {
+    position: absolute;
+    cursor: grab;
+    transition: box-shadow .15s;
+    user-select: none;
+    touch-action: none;
+  }
+  .piece:active { cursor: grabbing; z-index: 1000 !important; }
+  .piece.dragging {
+    box-shadow: 0 8px 32px rgba(255,80,120,.6);
+    z-index: 1000 !important;
+    transform: scale(1.04);
+    transition: box-shadow .1s, transform .1s;
+  }
+  .piece.snapped {
+    cursor: default;
+    box-shadow: none;
+    transition: all .2s;
+  }
+  .piece.correct-glow {
+    box-shadow: 0 0 16px rgba(255,80,120,.8);
+    animation: snapPop .3s ease;
+  }
+  @keyframes snapPop {
+    0%{transform:scale(1.08);}50%{transform:scale(.97);}100%{transform:scale(1);}
+  }
+
+  /* PROGRESS */
+  .progress-wrap {
+    margin-top: 16px; width: 100%; max-width: 500px;
+  }
+  .progress-bar-bg {
+    background: rgba(255,255,255,.08); border-radius: 20px;
+    height: 8px; overflow: hidden;
+  }
+  .progress-bar-fill {
+    height: 100%; border-radius: 20px;
+    background: linear-gradient(to right, #ff4d8a, #ff9dbb);
+    transition: width .4s ease;
+    box-shadow: 0 0 10px rgba(255,80,130,.6);
+  }
+  .progress-label {
+    display: flex; justify-content: space-between;
+    color: rgba(255,150,180,.5); font-size: 12px; margin-bottom:6px;
+  }
+
+  .btn-reset {
+    margin-top: 14px; padding: 9px 28px; border-radius: 20px;
+    background: transparent; border: 1.5px solid rgba(255,100,150,.4);
+    color: rgba(255,150,180,.7); font-size:13px; cursor:pointer;
+    font-family: Georgia,serif; transition:all .2s;
+  }
+  .btn-reset:hover { background: rgba(255,80,120,.15); border-color: #ff6b9d; color: #ff9dbb; }
+
+  /* ════ WIN OVERLAY ════ */
+  #winOverlay {
+    display: none;
+    position: fixed; inset: 0; z-index: 9999;
+    background: rgba(10,0,8,.92);
+    align-items: center; justify-content: center;
+    flex-direction: column;
+  }
+  #winOverlay.show { display: flex; }
+
+  .win-photo {
+    border-radius: 12px;
+    box-shadow: 0 0 60px rgba(255,50,100,.5);
+    max-width: 320px; max-height: 320px;
+    object-fit: cover;
+    animation: photoReveal 1s ease both;
+  }
+  @keyframes photoReveal {
+    from { opacity:0; transform:scale(.8); }
+    to   { opacity:1; transform:scale(1); }
+  }
+
+  .win-text {
+    font-size: clamp(36px, 8vw, 72px);
+    font-weight: 700;
+    color: #ff2060;
+    text-shadow: 0 0 40px rgba(255,30,90,.9), 0 0 80px rgba(255,30,90,.4);
+    margin: 24px 0 12px;
+    animation: textPulse 1.5s ease both;
+    letter-spacing: 4px;
+    text-align: center;
+  }
+  @keyframes textPulse {
+    0%   { opacity:0; transform:scale(.5); }
+    60%  { transform:scale(1.08); }
+    100% { opacity:1; transform:scale(1); }
+  }
+
+  /* HEARTS CANVAS */
+  #heartsCanvas {
+    position: fixed; inset: 0; pointer-events: none; z-index: 9998;
+    display: none;
+  }
+  #heartsCanvas.show { display: block; }
+
+  .win-replay {
+    margin-top: 20px; padding: 12px 36px; border-radius: 24px;
+    background: linear-gradient(135deg,#ff2060,#ff6b9d);
+    border: none; color: #fff; font-size: 16px; font-weight: 700;
+    cursor: pointer; font-family: Georgia, serif;
+    box-shadow: 0 4px 20px rgba(255,30,90,.5);
+    transition: transform .2s, box-shadow .2s;
+    animation: fadeUp 1s 1s both;
+  }
+  .win-replay:hover { transform: translateY(-2px); box-shadow: 0 8px 28px rgba(255,30,90,.6); }
+  @keyframes fadeUp { from{opacity:0;transform:translateY(20px);}to{opacity:1;transform:none;} }
+</style>
+</head>
+<body>
+
+<h1>💕 Quebra-Cabeça do Amor 💕</h1>
+<p class="info">Monte o quebra-cabeça para revelar a surpresa ✨</p>
+
+<div class="diff-wrap">
+  <button class="diff-btn active" onclick="setDiff(3)" id="d3">Fácil (3×3)</button>
+  <button class="diff-btn" onclick="setDiff(4)" id="d4">Médio (4×4)</button>
+  <button class="diff-btn" onclick="setDiff(5)" id="d5">Difícil (5×5)</button>
+</div>
+
+<div id="puzzleBoard"></div>
+
+<div class="progress-wrap">
+  <div class="progress-label">
+    <span>Progresso</span>
+    <span id="progressText">0 / 0</span>
+  </div>
+  <div class="progress-bar-bg">
+    <div class="progress-bar-fill" id="progressFill" style="width:0%"></div>
+  </div>
+</div>
+<button class="btn-reset" onclick="initPuzzle()">🔄 Embaralhar</button>
+
+<!-- Hearts canvas -->
+<canvas id="heartsCanvas"></canvas>
+
+<!-- Win overlay -->
+<div id="winOverlay">
+  <img id="winPhoto" class="win-photo" src="" alt="Foto do casal">
+  <div class="win-text">EU TE AMO ❤️</div>
+  <button class="win-replay" onclick="closeWin()">🔄 Jogar novamente</button>
+</div>
+
+<script>
+const IMG_SRC = 'https://customer-assets.emergentagent.com/job_77aa5b82-3981-45be-8920-223de21086d5/artifacts/p4njs9uk_IMG_20260220_232601.jpg';
+
+// Load image as data URL so canvas works
+let imgDataURL = '';
+let GRID = 3;
+let BOARD_SIZE = 480;
+let PIECE_SIZE;
+let pieces = [];
+let snapped = [];
+let total = 0;
+let correctCount = 0;
+let dragging = null;
+let offsetX = 0, offsetY = 0;
+
+// Load image
+const loader = new Image();
+loader.crossOrigin = 'anonymous';
+loader.onload = () => {
+  // Convert to dataURL via canvas
+  const c = document.createElement('canvas');
+  c.width = loader.naturalWidth;
+  c.height = loader.naturalHeight;
+  const ctx = c.getContext('2d');
+  ctx.drawImage(loader, 0, 0);
+  try {
+    imgDataURL = c.toDataURL('image/jpeg', 0.92);
+  } catch(e) {
+    // fallback: use original src
+    imgDataURL = IMG_SRC;
+  }
+  initPuzzle();
+};
+loader.onerror = () => {
+  imgDataURL = IMG_SRC;
+  initPuzzle();
+};
+loader.src = IMG_SRC;
+
+function setDiff(g) {
+  GRID = g;
+  document.querySelectorAll('.diff-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('d'+g).classList.add('active');
+  initPuzzle();
+}
+
+function initPuzzle() {
+  PIECE_SIZE = Math.floor(BOARD_SIZE / GRID);
+  total = GRID * GRID;
+  correctCount = 0;
+  pieces = [];
+  snapped = Array(total).fill(false);
+
+  const board = document.getElementById('puzzleBoard');
+  board.innerHTML = '';
+  board.style.width = board.style.height = BOARD_SIZE + 'px';
+
+  // Detect mobile
+  if (window.innerWidth < 520) {
+    BOARD_SIZE = Math.min(window.innerWidth - 32, 400);
+    PIECE_SIZE = Math.floor(BOARD_SIZE / GRID);
+    board.style.width = board.style.height = BOARD_SIZE + 'px';
+  }
+
+  // Create ghost positions (target slots — very faint)
+  for (let i = 0; i < total; i++) {
+    const row = Math.floor(i / GRID), col = i % GRID;
+    const ghost = document.createElement('div');
+    ghost.style.cssText = `position:absolute;left:${col*PIECE_SIZE}px;top:${row*PIECE_SIZE}px;width:${PIECE_SIZE}px;height:${PIECE_SIZE}px;border:1px dashed rgba(255,100,150,.12);`;
+    board.appendChild(ghost);
+  }
+
+  // Shuffled indices
+  const indices = shuffle([...Array(total).keys()]);
+
+  indices.forEach((idx, pos) => {
+    const srcRow = Math.floor(idx / GRID);
+    const srcCol = idx % GRID;
+
+    const piece = document.createElement('canvas');
+    piece.className = 'piece';
+    piece.width = PIECE_SIZE;
+    piece.height = PIECE_SIZE;
+    piece.dataset.correct = idx;
+
+    // Draw slice of image
+    const ctx = piece.getContext('2d');
+    const img = new Image();
+    img.onload = () => {
+      // Crop square from center of image
+      const dim = Math.min(img.naturalWidth, img.naturalHeight);
+      const ox = (img.naturalWidth - dim) / 2;
+      const oy = (img.naturalHeight - dim) / 2;
+      ctx.drawImage(img,
+        ox + srcCol * (dim / GRID), oy + srcRow * (dim / GRID),
+        dim / GRID, dim / GRID,
+        0, 0, PIECE_SIZE, PIECE_SIZE
+      );
+      // border
+      ctx.strokeStyle = 'rgba(255,80,120,.35)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(0, 0, PIECE_SIZE, PIECE_SIZE);
+    };
+    img.src = imgDataURL || IMG_SRC;
+
+    // Random position inside board
+    const rx = Math.random() * (BOARD_SIZE - PIECE_SIZE);
+    const ry = Math.random() * (BOARD_SIZE - PIECE_SIZE);
+    piece.style.left = rx + 'px';
+    piece.style.top  = ry + 'px';
+    piece.style.zIndex = 10 + pos;
+
+    // Events
+    piece.addEventListener('mousedown',  e => startDrag(e, piece));
+    piece.addEventListener('touchstart', e => startDrag(e, piece), {passive:false});
+
+    board.appendChild(piece);
+    pieces.push(piece);
+  });
+
+  updateProgress();
+}
+
+function shuffle(a) {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+// ── DRAG ──
+function startDrag(e, piece) {
+  if (piece.classList.contains('snapped')) return;
+  e.preventDefault();
+  dragging = piece;
+  piece.classList.add('dragging');
+
+  const board = document.getElementById('puzzleBoard');
+  const br = board.getBoundingClientRect();
+  const cx = e.touches ? e.touches[0].clientX : e.clientX;
+  const cy = e.touches ? e.touches[0].clientY : e.clientY;
+  offsetX = cx - br.left - parseFloat(piece.style.left);
+  offsetY = cy - br.top  - parseFloat(piece.style.top);
+
+  piece.style.zIndex = 999;
+
+  document.addEventListener('mousemove', onDrag);
+  document.addEventListener('touchmove', onDrag, {passive:false});
+  document.addEventListener('mouseup',   endDrag);
+  document.addEventListener('touchend',  endDrag);
+}
+
+function onDrag(e) {
+  if (!dragging) return;
+  e.preventDefault();
+  const board = document.getElementById('puzzleBoard');
+  const br = board.getBoundingClientRect();
+  const cx = e.touches ? e.touches[0].clientX : e.clientX;
+  const cy = e.touches ? e.touches[0].clientY : e.clientY;
+  let nx = cx - br.left - offsetX;
+  let ny = cy - br.top  - offsetY;
+  nx = Math.max(0, Math.min(BOARD_SIZE - PIECE_SIZE, nx));
+  ny = Math.max(0, Math.min(BOARD_SIZE - PIECE_SIZE, ny));
+  dragging.style.left = nx + 'px';
+  dragging.style.top  = ny + 'px';
+}
+
+function endDrag(e) {
+  if (!dragging) return;
+  document.removeEventListener('mousemove', onDrag);
+  document.removeEventListener('touchmove', onDrag);
+  document.removeEventListener('mouseup',   endDrag);
+  document.removeEventListener('touchend',  endDrag);
+  dragging.classList.remove('dragging');
+
+  trySnap(dragging);
+  dragging = null;
+}
+
+function trySnap(piece) {
+  const idx = parseInt(piece.dataset.correct);
+  const targetRow = Math.floor(idx / GRID);
+  const targetCol = idx % GRID;
+  const tx = targetCol * PIECE_SIZE;
+  const ty = targetRow * PIECE_SIZE;
+  const cx = parseFloat(piece.style.left);
+  const cy = parseFloat(piece.style.top);
+  const threshold = PIECE_SIZE * 0.38;
+
+  if (Math.abs(cx - tx) < threshold && Math.abs(cy - ty) < threshold) {
+    piece.style.left = tx + 'px';
+    piece.style.top  = ty + 'px';
+    piece.style.zIndex = 5;
+    piece.classList.add('snapped', 'correct-glow');
+    setTimeout(() => piece.classList.remove('correct-glow'), 400);
+    snapped[idx] = true;
+    correctCount++;
+    updateProgress();
+    if (correctCount === total) setTimeout(showWin, 400);
+  }
+}
+
+function updateProgress() {
+  const pct = total ? (correctCount / total * 100) : 0;
+  document.getElementById('progressFill').style.width = pct + '%';
+  document.getElementById('progressText').textContent = correctCount + ' / ' + total;
+}
+
+// ── WIN ──
+function showWin() {
+  const ov = document.getElementById('winOverlay');
+  const wp = document.getElementById('winPhoto');
+  wp.src = imgDataURL || IMG_SRC;
+  ov.classList.add('show');
+  startHearts();
+}
+
+function closeWin() {
+  document.getElementById('winOverlay').classList.remove('show');
+  document.getElementById('heartsCanvas').classList.remove('show');
+  stopHearts();
+  initPuzzle();
+}
+
+// ── HEARTS ──
+let heartAnim = null;
+let heartParticles = [];
+
+function startHearts() {
+  const canvas = document.getElementById('heartsCanvas');
+  canvas.classList.add('show');
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  heartParticles = [];
+  const ctx = canvas.getContext('2d');
+
+  function spawnHeart() {
+    heartParticles.push({
+      x: Math.random() * canvas.width,
+      y: canvas.height + 30,
+      size: 14 + Math.random() * 28,
+      speed: 1.5 + Math.random() * 3,
+      sway: Math.random() * 2 - 1,
+      alpha: .7 + Math.random() * .3,
+      rot: Math.random() * Math.PI * 2,
+      rotSpeed: (Math.random() - .5) * .06,
+      hue: 340 + Math.random() * 30,
+    });
+  }
+
+  let frame = 0;
+  function loop() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (frame % 3 === 0) spawnHeart();
+    frame++;
+
+    heartParticles = heartParticles.filter(p => p.y > -60);
+    heartParticles.forEach(p => {
+      p.y -= p.speed;
+      p.x += Math.sin(p.y * .02) * p.sway;
+      p.rot += p.rotSpeed;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot);
+      ctx.globalAlpha = p.alpha;
+      drawHeart(ctx, p.size, p.hue);
+      ctx.restore();
+    });
+
+    heartAnim = requestAnimationFrame(loop);
+  }
+  loop();
+}
+
+function stopHearts() {
+  if (heartAnim) cancelAnimationFrame(heartAnim);
+  heartParticles = [];
+  const canvas = document.getElementById('heartsCanvas');
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+}
+
+function drawHeart(ctx, size, hue) {
+  ctx.beginPath();
+  ctx.moveTo(0, -size * .3);
+  ctx.bezierCurveTo( size*.5, -size, size, -size*.3,  size*.5,  size*.1);
+  ctx.bezierCurveTo( size*.2,  size*.4, 0,  size*.6, 0,  size*.6);
+  ctx.bezierCurveTo( 0,  size*.6, -size*.2, size*.4, -size*.5, size*.1);
+  ctx.bezierCurveTo(-size,   -size*.3, -size*.5, -size, 0, -size*.3);
+  ctx.closePath();
+  ctx.fillStyle = `hsl(${hue}, 100%, 55%)`;
+  ctx.shadowColor = `hsl(${hue}, 100%, 65%)`;
+  ctx.shadowBlur = 12;
+  ctx.fill();
+}
+
+window.addEventListener('resize', () => {
+  const canvas = document.getElementById('heartsCanvas');
+  if (canvas.classList.contains('show')) {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+  }
+});
+</script>
+</body>
+</html>
